@@ -3,10 +3,62 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/neon_button.dart';
+
+String _formatIntlSriLankaPhone(String rawPhone) {
+  final digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith('0')) return '94${digits.substring(1)}';
+  if (digits.startsWith('94')) return digits;
+  return '94$digits';
+}
+
+String _buildCredentialsMessage({
+  required String fullName,
+  required String cardNumber,
+  required String username,
+  required String tempPassword,
+}) {
+  return 'Welcome to BODY LABS FITNESS NETWORK, $fullName!\n\n'
+      'Your gym app account is now active:\n'
+      '• Card / Register No: $cardNumber\n'
+      '• Username: $username\n'
+      '• Temporary Password: $tempPassword\n\n'
+      'Please log in to the BODY LABS app to update your profile & set your private password. See you on the floor!';
+}
+
+Future<bool> _launchWhatsAppCredentials({
+  required String phone,
+  required String message,
+}) async {
+  final intlPhone = _formatIntlSriLankaPhone(phone);
+  final uri = Uri.parse('https://wa.me/$intlPhone?text=${Uri.encodeComponent(message)}');
+  if (await canLaunchUrl(uri)) {
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+  return false;
+}
+
+Future<bool> _launchEmailCredentials({
+  required String email,
+  required String message,
+}) async {
+  final uri = Uri(
+    scheme: 'mailto',
+    path: email,
+    queryParameters: {
+      'subject': 'Welcome to BODY LABS FITNESS NETWORK — Your App Login Credentials',
+      'body': message,
+    },
+  );
+  if (await canLaunchUrl(uri)) {
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+  return false;
+}
 
 Future<bool> showRegisterClientSheet(BuildContext context, WidgetRef ref) async {
   final auth = ref.read(authProvider);
@@ -26,6 +78,32 @@ Future<bool> showRegisterClientSheet(BuildContext context, WidgetRef ref) async 
 
   final client = res['client'] as Map<String, dynamic>;
   final creds = res['credentials'] as Map<String, dynamic>;
+  final sendChannel = (res['sendChannel'] as String?) ?? 'WHATSAPP';
+  final fullName = '${client['fullName']}';
+  final phone = '${client['phone'] ?? ''}';
+  final email = '${client['email'] ?? ''}'.trim();
+  final cardNumber = '${client['cardNumber']}';
+  final username = '${creds['username']}';
+  final tempPassword = '${creds['temporaryPassword']}';
+
+  final message = _buildCredentialsMessage(
+    fullName: fullName,
+    cardNumber: cardNumber,
+    username: username,
+    tempPassword: tempPassword,
+  );
+
+  // Immediately auto-dispatch via Owner's WhatsApp / Email upon registration confirmation!
+  bool autoDispatched = false;
+  if (sendChannel == 'WHATSAPP' || sendChannel == 'BOTH') {
+    autoDispatched = await _launchWhatsAppCredentials(phone: phone, message: message);
+  }
+  if ((sendChannel == 'EMAIL' || sendChannel == 'BOTH') && email.isNotEmpty) {
+    final emailSent = await _launchEmailCredentials(email: email, message: message);
+    autoDispatched = autoDispatched || emailSent;
+  }
+
+  if (!context.mounted) return true;
   final messenger = ScaffoldMessenger.of(context);
 
   await showDialog<void>(
@@ -48,25 +126,35 @@ Future<bool> showRegisterClientSheet(BuildContext context, WidgetRef ref) async 
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Share these app login credentials with ${client['fullName']}:',
+            autoDispatched
+                ? 'Credentials prepared & opened in your ${sendChannel == 'EMAIL' ? 'Email' : 'WhatsApp'} for $fullName:'
+                : 'Send these login credentials to $fullName:',
             style: AppTheme.body(size: 12.5, color: AppColors.silver),
           ),
           const SizedBox(height: 14),
-          _buildCredLine('Card Number', '${client['cardNumber']}', AppColors.cyan),
+          _buildCredLine('Card Number', cardNumber, AppColors.cyan),
           const SizedBox(height: 8),
-          _buildCredLine('Username', '${creds['username']}', AppColors.white),
+          _buildCredLine('Username', username, AppColors.white),
           const SizedBox(height: 8),
-          _buildCredLine('Temp Password', '${creds['temporaryPassword']}', AppColors.emerald),
+          _buildCredLine('Temp Password', tempPassword, AppColors.emerald),
         ],
       ),
       actions: [
+        TextButton.icon(
+          onPressed: () => _launchWhatsAppCredentials(phone: phone, message: message),
+          icon: const Icon(Icons.chat_rounded, size: 17, color: AppColors.emerald),
+          label: const Text('WhatsApp', style: TextStyle(color: AppColors.emerald)),
+        ),
+        if (email.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => _launchEmailCredentials(email: email, message: message),
+            icon: const Icon(Icons.email_outlined, size: 17, color: AppColors.cyan),
+            label: const Text('Email', style: TextStyle(color: AppColors.cyan)),
+          ),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(backgroundColor: AppColors.crimson),
           onPressed: () {
-            Clipboard.setData(ClipboardData(
-              text:
-                  'Welcome to BODY LABS FITNESS NETWORK!\nCard No: ${client['cardNumber']}\nUsername: ${creds['username']}\nTemporary Password: ${creds['temporaryPassword']}',
-            ));
+            Clipboard.setData(ClipboardData(text: message));
             Navigator.of(ctx).pop();
             messenger.showSnackBar(
               const SnackBar(content: Text('Member login credentials copied!')),
@@ -118,11 +206,13 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
   final _formKey = GlobalKey<FormState>();
   final _fullName = TextEditingController();
   final _phone = TextEditingController();
+  final _email = TextEditingController();
   final _cardNumber = TextEditingController();
   final _monthlyFee = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
   String? _branchId;
+  String _sendChannel = 'WHATSAPP'; // WHATSAPP | EMAIL | BOTH
   XFile? _pickedFace;
   Uint8List? _faceBytes;
   bool _saving = false;
@@ -146,6 +236,7 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
   void dispose() {
     _fullName.dispose();
     _phone.dispose();
+    _email.dispose();
     _cardNumber.dispose();
     _monthlyFee.dispose();
     _username.dispose();
@@ -180,6 +271,11 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _branchId == null) return;
+    if ((_sendChannel == 'EMAIL' || _sendChannel == 'BOTH') && _email.text.trim().isEmpty) {
+      setState(() => _error = 'Enter member email to send credentials via Email');
+      return;
+    }
+
     setState(() {
       _saving = true;
       _error = null;
@@ -190,6 +286,7 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
         'branchId': _branchId,
         'fullName': _fullName.text.trim(),
         'phone': _phone.text.trim(),
+        if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
         if (_cardNumber.text.trim().isNotEmpty) 'cardNumber': _cardNumber.text.trim(),
         if (_monthlyFee.text.trim().isNotEmpty)
           'monthlyFeeLkr': int.tryParse(_monthlyFee.text.trim()),
@@ -214,7 +311,8 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
 
       final formData = FormData.fromMap(map);
       final res = await api.dio.post('/api/clients', data: formData);
-      final data = res.data as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(res.data as Map);
+      data['sendChannel'] = _sendChannel;
 
       HapticFeedback.heavyImpact();
       if (!mounted) return;
@@ -227,6 +325,38 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
         });
       }
     }
+  }
+
+  Widget _channelChip(String label, String value, IconData icon) {
+    final active = _sendChannel == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _sendChannel = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: active ? AppColors.emerald.withValues(alpha: 0.18) : AppColors.obsidianCard,
+            border: Border.all(color: active ? AppColors.emerald : AppColors.glassBorder),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: active ? AppColors.emerald : AppColors.silver),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppTheme.body(
+                  size: 11.5,
+                  weight: FontWeight.w700,
+                  color: active ? AppColors.white : AppColors.silver,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -250,7 +380,7 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
               Text('REGISTER NEW CLIENT', style: AppTheme.display(size: 16)),
               const SizedBox(height: 4),
               Text(
-                'Capture face photo for Month-End Unpaid Radar & issue client app credentials.',
+                'Confirming automatically opens your WhatsApp / Email to send the member their username & password.',
                 style: AppTheme.body(size: 12, color: AppColors.silver),
               ),
               const SizedBox(height: 16),
@@ -326,7 +456,7 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
                     child: TextFormField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'Phone Number'),
+                      decoration: const InputDecoration(labelText: 'WhatsApp / Phone'),
                       validator: (v) => (v == null || v.trim().length < 7) ? 'Required' : null,
                     ),
                   ),
@@ -342,10 +472,18 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
               ),
               const SizedBox(height: 12),
               TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Client Email (Optional — for email credentials)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
                 controller: _cardNumber,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
-                  labelText: 'Card / Register Number (Leave blank to auto-generate)',
+                  labelText: 'Card / Register Number (Blank = Auto)',
                   hintText: 'e.g. BL-CMB-0010',
                 ),
               ),
@@ -355,20 +493,31 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
                   Expanded(
                     child: TextFormField(
                       controller: _username,
-                      decoration: const InputDecoration(
-                        labelText: 'Login Username (Auto)',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Login Username (Auto)'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextFormField(
                       controller: _password,
-                      decoration: const InputDecoration(
-                        labelText: 'Initial Pass (Auto)',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Initial Pass (Auto)'),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'AUTO-SEND LOGIN CREDENTIALS VIA',
+                style: AppTheme.mono(size: 10.5, color: AppColors.silver),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _channelChip('WhatsApp', 'WHATSAPP', Icons.chat_rounded),
+                  const SizedBox(width: 6),
+                  _channelChip('Email', 'EMAIL', Icons.email_outlined),
+                  const SizedBox(width: 6),
+                  _channelChip('Both', 'BOTH', Icons.send_rounded),
                 ],
               ),
               if (_error != null) ...[
@@ -377,8 +526,8 @@ class _RegisterClientModalState extends ConsumerState<_RegisterClientModal> {
               ],
               const SizedBox(height: 18),
               NeonButton(
-                label: 'Register Client & Issue Login',
-                icon: Icons.how_to_reg_rounded,
+                label: 'Confirm & Send Credentials',
+                icon: Icons.send_and_archive_rounded,
                 loading: _saving,
                 onPressed: _submit,
               ),

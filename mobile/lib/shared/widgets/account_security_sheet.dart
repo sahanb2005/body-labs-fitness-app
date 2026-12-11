@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../features/auth/client_onboarding_screen.dart';
+import '../../features/auth/owner_security_setup_screen.dart';
 import 'neon_button.dart';
 
 /// Shared App Store & Google Play compliant Account Security sheet
@@ -190,13 +192,42 @@ class _AccountSecurityModal extends ConsumerWidget {
             _tile(
               icon: Icons.lock_reset_rounded,
               color: AppColors.cyan,
-              title: 'Change Password',
-              subtitle: 'Update your Argon2id-encrypted login password',
+              title: (user?.isOwner ?? false)
+                  ? 'Verify Phone & Update Owner Credentials'
+                  : 'Change Password',
+              subtitle: (user?.isOwner ?? false)
+                  ? 'Phone OTP verification required to update username, password & bank details'
+                  : 'Update your Argon2id-encrypted login password',
               onTap: () {
                 Navigator.of(context).pop();
-                _openChangePassword(parentContext, ref);
+                if (user?.isOwner ?? false) {
+                  Navigator.of(parentContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => const OwnerSecuritySetupScreen(isInitialSetup: false),
+                    ),
+                  );
+                } else {
+                  _openChangePassword(parentContext, ref);
+                }
               },
             ),
+            if (user?.isClient ?? false) ...[
+              const SizedBox(height: 8),
+              _tile(
+                icon: Icons.person_outline_rounded,
+                color: AppColors.emerald,
+                title: 'Edit My Profile & Bank Details',
+                subtitle: 'Update mobile number, email, emergency contact & optional bank info',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(parentContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ClientOnboardingScreen(isInitialSetup: false),
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 8),
             _tile(
               icon: Icons.privacy_tip_outlined,

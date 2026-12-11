@@ -31,9 +31,11 @@ async function createStylizedFaceWebp(
 async function main() {
   console.log('Seeding BODY LABS FITNESS NETWORK database...');
 
-  const existingOwner = await prisma.user.findUnique({ where: { username: 'owner' } });
+  const existingOwner = await prisma.user.findUnique({
+    where: { username: 'isharabody@2021' },
+  });
   if (existingOwner) {
-    console.log('Seed data already exists (owner account found). Skipping.');
+    console.log('Seed data already exists (default owner IsharaBody@2021 found). Skipping.');
     return;
   }
 
@@ -47,16 +49,18 @@ async function main() {
   const twoAgoYear = twoMonthsAgoDate.getFullYear();
   const twoAgoMonth = twoMonthsAgoDate.getMonth() + 1;
 
-  // 1. Gym Owner Account
+  // 1. Default Single Gym Owner Account (IsharaBody@2021 / 1234 — forced OTP-verified update on login)
   const owner = await prisma.user.create({
     data: {
-      username: 'owner',
-      email: 'owner@bodylabs.lk',
-      fullName: 'Sahan Perera',
-      phone: '+94 77 100 2021',
-      passwordHash: hashPassword('Owner@2026!'),
+      username: 'isharabody@2021',
+      email: 'ishara@bodylabs.lk',
+      fullName: 'Ishara (Body Labs Owner)',
+      phone: '+94771002021',
+      passwordHash: hashPassword('1234'),
       role: 'OWNER',
-      mustChangePassword: false,
+      phoneVerified: false,
+      profileCompleted: false,
+      mustChangePassword: true,
     },
   });
 
@@ -174,7 +178,8 @@ async function main() {
         phone: m.phone,
         passwordHash: hashPassword(m.password),
         role: 'CLIENT',
-        mustChangePassword: false,
+        mustChangePassword: m.username === 'dilshan',
+        profileCompleted: m.username !== 'dilshan',
       },
     });
 
@@ -344,9 +349,9 @@ async function main() {
   });
 
   console.log('Seed completed!');
-  console.log('  Owner Login  -> username: owner     | password: Owner@2026!');
-  console.log('  Client Paid  -> username: kasun     | password: Client@2026! (Card: BL-CMB-0001)');
-  console.log('  Client Due   -> username: dilshan   | password: Client@2026! (Card: BL-CMB-0003)');
+  console.log('  Default Owner -> username: IsharaBody@2021 | password: 1234 (OTP-verified setup on first login)');
+  console.log('  Client Paid   -> username: kasun           | password: Client@2026! (Card: BL-CMB-0001)');
+  console.log('  Client Due    -> username: dilshan         | password: Client@2026! (Card: BL-CMB-0003, first-time onboarding)');
 }
 
 main()

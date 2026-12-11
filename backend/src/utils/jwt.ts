@@ -11,6 +11,13 @@ export interface AccessTokenPayload {
   type: 'access';
 }
 
+export interface OtpProofTokenPayload {
+  sub: string;
+  phone: string;
+  purpose: string;
+  type: 'otp_proof';
+}
+
 export function signAccessToken(payload: Omit<AccessTokenPayload, 'type'>): string {
   const options: SignOptions = {
     expiresIn: env.JWT_ACCESS_EXPIRES_IN as SignOptions['expiresIn'],
@@ -29,6 +36,27 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
 
   if (!decoded || decoded.type !== 'access' || !decoded.sub || !decoded.role) {
     throw new Error('Invalid access token payload');
+  }
+
+  return decoded;
+}
+
+export function signOtpProofToken(payload: Omit<OtpProofTokenPayload, 'type'>): string {
+  return jwt.sign({ ...payload, type: 'otp_proof' }, env.JWT_ACCESS_SECRET, {
+    expiresIn: '10m',
+    issuer: 'body-labs-api',
+    audience: 'body-labs-otp',
+  });
+}
+
+export function verifyOtpProofToken(token: string): OtpProofTokenPayload {
+  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    issuer: 'body-labs-api',
+    audience: 'body-labs-otp',
+  }) as OtpProofTokenPayload;
+
+  if (!decoded || decoded.type !== 'otp_proof' || !decoded.sub || !decoded.phone) {
+    throw new Error('Invalid OTP verification token');
   }
 
   return decoded;

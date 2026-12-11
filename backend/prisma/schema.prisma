@@ -17,17 +17,40 @@ model User {
   role               String   // "OWNER" | "CLIENT"
   fullName           String
   phone              String?
+  phoneVerified      Boolean  @default(false)
+  profileCompleted   Boolean  @default(false)
+  bankName           String?
+  bankBranch         String?
+  bankAccountHolder  String?
+  bankAccountNumber  String?
   mustChangePassword Boolean  @default(false)
   isActive           Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   refreshTokens    RefreshToken[]
+  otpCodes         OtpVerification[]
   ownedBranches    Branch[]
   ownedEvents      GymEvent[]
   clientProfile    ClientProfile?
   recordedPayments MonthlyPayment[] @relation("MarkedByUser")
   auditLogs        AuditLog[]
+}
+
+model OtpVerification {
+  id         String    @id @default(uuid())
+  userId     String
+  phone      String
+  codeHash   String
+  purpose    String    // "OWNER_SECURITY_VERIFY" | "PHONE_VERIFY"
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
 }
 
 model RefreshToken {

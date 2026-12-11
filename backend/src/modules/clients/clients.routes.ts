@@ -220,6 +220,7 @@ clientsRouter.post('/', imageUploadMiddleware.single('faceImage'), async (req, r
       client: {
         ...created,
         username: created.user.username,
+        email: created.user.email,
         faceImageUrl: created.faceImageKey ? `/api/media/faces/${created.id}` : null,
       },
       credentials: {

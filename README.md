@@ -189,11 +189,11 @@ flutter pub get
   flutter run -d chrome
   ```
 
-### Seeded Demo Accounts
+### Default Seeded Accounts
 | Role | Username | Password | Notes |
 | :--- | :--- | :--- | :--- |
-| **Gym Owner** | `owner` | `Owner@2026!` | 2 branches (Colombo & Kandy), 5 members, coaches & events |
-| **Client (Payment Due)** | `dilshan` | `Client@2026!` | Card `BL-CMB-0003` — ideal for testing PayHere checkout & Unpaid Radar |
+| **Gym Owner (Single Exclusive)** | `IsharaBody@2021` | `1234` | Forced 6-digit phone OTP verification & credential update on first login |
+| **Client (First-Time Login / Due)** | `dilshan` | `Client@2026!` | Card `BL-CMB-0003` — triggers first-time profile onboarding & PayHere due flow |
 | **Client (Paid)** | `kasun` | `Client@2026!` | Card `BL-CMB-0001` — active current-month pass |
 
 ---

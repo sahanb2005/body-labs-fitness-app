@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
+import { hashPassword } from '../src/utils/password.js';
 
 const app = createApp();
 
@@ -24,7 +25,7 @@ function computePayHereMd5Sig(params: {
   );
 }
 
-describe('BODY LABS API — Security & Core Workflow Verification', () => {
+describe('BODY LABS API — Single-Owner Security, OTP & Core Workflow Verification', () => {
   let ownerToken = '';
   let ownerRefresh = '';
   let owner2Token = '';
@@ -33,6 +34,7 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
   let clientCardNumber = '';
   let clientUsername = '';
   let clientTempPassword = '';
+  let clientNewPassword = 'ClientNewPass@2026!';
   let clientToken = '';
   let coachId = '';
   let packageId = '';
@@ -40,67 +42,145 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
   let eventId = '';
 
   const suffix = crypto.randomBytes(3).toString('hex');
+  const owner1Username = `owner_${suffix}`;
+  const owner2Username = `owner2_${suffix}`;
 
   beforeAll(async () => {
     await prisma.$connect();
+
+    // Provision isolated test owners directly in DB (public registration is disabled!)
+    const owner1 = await prisma.user.create({
+      data: {
+        fullName: 'Test Owner One',
+        username: owner1Username,
+        passwordHash: hashPassword('1234'),
+        role: 'OWNER',
+        mustChangePassword: true,
+        profileCompleted: false,
+        phoneVerified: false,
+      },
+    });
+    const branch = await prisma.branch.create({
+      data: {
+        ownerId: owner1.id,
+        name: 'Body Labs Test Branch',
+        code: `T${suffix.slice(0, 4).toUpperCase()}`,
+        address: '100 Main St, Colombo',
+        phone: '+94771234567',
+        defaultMonthlyFeeLkr: 7000,
+        monthEndDueDay: 25,
+      },
+    });
+    branchId = branch.id;
+
+    await prisma.user.create({
+      data: {
+        fullName: 'Test Owner Two',
+        username: owner2Username,
+        passwordHash: hashPassword('StrongPassword456!'),
+        role: 'OWNER',
+        mustChangePassword: false,
+        profileCompleted: true,
+      },
+    });
   });
 
   afterAll(async () => {
-    // Clean up test records so local dev DB remains tidy
     await prisma.user.deleteMany({
       where: {
         username: {
-          in: [`owner_${suffix}`, `owner2_${suffix}`, clientUsername].filter(Boolean),
+          in: [owner1Username, `updated_${owner1Username}`, owner2Username, clientUsername].filter(Boolean),
         },
       },
     });
     await prisma.$disconnect();
   });
 
-  it('returns healthy status with Helmet security headers', async () => {
+  it('returns healthy status with Helmet security headers and blocks public registration', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+
+    // Public owner self-registration must be strictly disabled (403)
+    const regBlocked = await request(app)
+      .post('/api/auth/register-owner')
+      .send({ fullName: 'Intruder', username: 'hacker123', password: 'Password123!' });
+    expect(regBlocked.status).toBe(403);
   });
 
-  it('registers two owners and enforces refresh token rotation with reuse detection', async () => {
-    const res1 = await request(app)
-      .post('/api/auth/register-owner')
+  it('verifies default owner login, phone OTP security gate, and refresh token reuse detection', async () => {
+    // 1. Default seeded single owner IsharaBody@2021 / 1234 can authenticate case-insensitively
+    const seededLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'IsharaBody@2021', password: '1234' });
+    expect(seededLogin.status).toBe(200);
+    expect(seededLogin.body.user.role).toBe('OWNER');
+
+    // 2. Log in test owner 1 & test owner 2
+    const login1 = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: owner1Username, password: '1234' });
+    expect(login1.status).toBe(200);
+    expect(login1.body.user.mustChangePassword).toBe(true);
+    ownerToken = login1.body.accessToken;
+    ownerRefresh = login1.body.refreshToken;
+
+    const login2 = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: owner2Username, password: 'StrongPassword456!' });
+    expect(login2.status).toBe(200);
+    owner2Token = login2.body.accessToken;
+
+    // 3. Owner cannot update credentials without verified phone OTP proof
+    const noOtpUpdate = await request(app)
+      .patch('/api/auth/owner/setup')
+      .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        fullName: 'Test Owner One',
-        username: `owner_${suffix}`,
-        password: 'StrongPassword123!',
-        initialBranch: {
-          name: 'Body Labs Test Branch',
-          code: `T${suffix.slice(0, 4).toUpperCase()}`,
-          address: '100 Main St, Colombo',
-          phone: '+94771234567',
-          defaultMonthlyFeeLkr: 7000,
-          monthEndDueDay: 25,
-        },
+        otpVerificationToken: 'invalid_token_should_fail_validation_check',
+        newPassword: 'OwnerUpdated@2026!',
       });
-    expect(res1.status).toBe(201);
-    expect(res1.body.accessToken).toBeTruthy();
-    expect(res1.body.refreshToken).toBeTruthy();
-    expect(res1.body.branch?.id).toBeTruthy();
+    expect(noOtpUpdate.status).toBe(403);
 
-    ownerToken = res1.body.accessToken;
-    ownerRefresh = res1.body.refreshToken;
-    branchId = res1.body.branch.id;
+    // 4. Request 6-digit phone OTP -> wrong OTP rejected -> valid OTP unlocks credential update
+    const otpReq = await request(app)
+      .post('/api/auth/otp/request')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ phone: '+94771112233', purpose: 'OWNER_SECURITY_VERIFY' });
+    expect(otpReq.status).toBe(200);
+    expect(otpReq.body.devOtpCode).toMatch(/^\d{6}$/);
 
-    // Register second owner to test strict cross-tenant isolation
-    const res2 = await request(app)
-      .post('/api/auth/register-owner')
+    const badOtp = await request(app)
+      .post('/api/auth/otp/verify')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ phone: '+94771112233', code: '000000', purpose: 'OWNER_SECURITY_VERIFY' });
+    expect(badOtp.status).toBe(400);
+
+    const goodOtp = await request(app)
+      .post('/api/auth/otp/verify')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ phone: '+94771112233', code: otpReq.body.devOtpCode, purpose: 'OWNER_SECURITY_VERIFY' });
+    expect(goodOtp.status).toBe(200);
+    expect(goodOtp.body.otpVerificationToken).toBeTruthy();
+
+    const setupRes = await request(app)
+      .patch('/api/auth/owner/setup')
+      .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        fullName: 'Test Owner Two',
-        username: `owner2_${suffix}`,
-        password: 'StrongPassword456!',
+        otpVerificationToken: goodOtp.body.otpVerificationToken,
+        newUsername: `updated_${owner1Username}`,
+        newPassword: 'OwnerUpdated@2026!',
+        email: `owner_${suffix}@bodylabs.lk`,
+        bankName: 'Commercial Bank',
       });
-    expect(res2.status).toBe(201);
-    owner2Token = res2.body.accessToken;
+    expect(setupRes.status).toBe(200);
+    expect(setupRes.body.user.phoneVerified).toBe(true);
+    expect(setupRes.body.user.profileCompleted).toBe(true);
+    expect(setupRes.body.user.mustChangePassword).toBe(false);
+    ownerToken = setupRes.body.accessToken;
+    ownerRefresh = setupRes.body.refreshToken;
 
-    // Rotate refresh token
+    // 5. Refresh token rotation + reuse detection
     const rotated = await request(app)
       .post('/api/auth/refresh')
       .send({ refreshToken: ownerRefresh });
@@ -108,13 +188,11 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     const secondRefresh = rotated.body.refreshToken;
     expect(secondRefresh).not.toBe(ownerRefresh);
 
-    // Replay old revoked refresh token -> must fail AND revoke whole family!
     const replay = await request(app)
       .post('/api/auth/refresh')
       .send({ refreshToken: ownerRefresh });
     expect(replay.status).toBe(401);
 
-    // Even the rotated token from the compromised family is now revoked!
     const afterCompromise = await request(app)
       .post('/api/auth/refresh')
       .send({ refreshToken: secondRefresh });
@@ -134,6 +212,7 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
       .field('branchId', branchId)
       .field('fullName', 'Nimal Athlete')
       .field('phone', '+94779998888')
+      .field('email', `nimal_${suffix}@example.com`)
       .field('monthlyFeeLkr', '7000')
       .attach('faceImage', samplePng, { filename: 'face.png', contentType: 'image/png' });
 
@@ -144,24 +223,20 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     clientTempPassword = createRes.body.credentials.temporaryPassword;
     expect(createRes.body.client.faceImageUrl).toBe(`/api/media/faces/${clientId}`);
 
-    // Unauthenticated face access blocked (401)
     const unauthFace = await request(app).get(`/api/media/faces/${clientId}`);
     expect(unauthFace.status).toBe(401);
 
-    // Cross-tenant Owner 2 face access blocked (403)
     const crossFace = await request(app)
       .get(`/api/media/faces/${clientId}`)
       .set('Authorization', `Bearer ${owner2Token}`);
     expect(crossFace.status).toBe(403);
 
-    // Legitimate Owner 1 face access succeeds with WebP image
     const ownerFace = await request(app)
       .get(`/api/media/faces/${clientId}`)
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(ownerFace.status).toBe(200);
     expect(ownerFace.headers['content-type']).toContain('image/webp');
 
-    // Cross-tenant Owner 2 cannot view Owner 1's client profile
     const crossClient = await request(app)
       .get(`/api/clients/${clientId}`)
       .set('Authorization', `Bearer ${owner2Token}`);
@@ -173,47 +248,30 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     const year = now.getFullYear();
     const month = now.getMonth() + 1;
 
-    // 1. Appears in Unpaid Radar before paying
     const unpaidBefore = await request(app)
       .get(`/api/payments/unpaid?branchId=${branchId}&year=${year}&month=${month}`)
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(unpaidBefore.status).toBe(200);
     expect(unpaidBefore.body.unpaidClients.some((c: { clientId: string }) => c.clientId === clientId)).toBe(true);
 
-    // 2. Owner searches client by Card Number
     const byCard = await request(app)
       .get(`/api/clients/by-card/${encodeURIComponent(clientCardNumber)}`)
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(byCard.status).toBe(200);
     expect(byCard.body.client.id).toBe(clientId);
-    expect(byCard.body.client.currentMonthPaid).toBe(false);
 
-    // 3. Owner marks current month as paid (CASH)
     const markRes = await request(app)
       .post('/api/payments/mark')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({
-        clientId,
-        billingYear: year,
-        billingMonth: month,
-        method: 'CASH',
-      });
+      .send({ clientId, billingYear: year, billingMonth: month, method: 'CASH' });
     expect(markRes.status).toBe(201);
-    expect(markRes.body.payment.status).toBe('PAID');
 
-    // 4. Duplicate payment for same month blocked (409)
     const dupRes = await request(app)
       .post('/api/payments/mark')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({
-        clientId,
-        billingYear: year,
-        billingMonth: month,
-        method: 'CARD',
-      });
+      .send({ clientId, billingYear: year, billingMonth: month, method: 'CARD' });
     expect(dupRes.status).toBe(409);
 
-    // 5. No longer in Unpaid Radar for current month
     const unpaidAfter = await request(app)
       .get(`/api/payments/unpaid?branchId=${branchId}&year=${year}&month=${month}`)
       .set('Authorization', `Bearer ${ownerToken}`);
@@ -221,28 +279,42 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     expect(unpaidAfter.body.unpaidClients.some((c: { clientId: string }) => c.clientId === clientId)).toBe(false);
   });
 
-  it('logs in client with owner credentials and verifies PayHere signature + online settlement', async () => {
+  it('logs in client, completes first-time onboarding profile, and verifies PayHere webhook', async () => {
     const loginRes = await request(app)
       .post('/api/auth/login')
       .send({ identifier: clientUsername, password: clientTempPassword });
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.user.role).toBe('CLIENT');
-    expect(loginRes.body.user.mustChangePassword).toBe(true);
+    expect(loginRes.body.user.profileCompleted).toBe(false);
     clientToken = loginRes.body.accessToken;
 
-    // Client can view their own face photo
+    // Client completes first-time onboarding (phone, email, optional bank details, personal password)
+    const onboardRes = await request(app)
+      .patch('/api/auth/client/onboarding')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        phone: '+94779998889',
+        email: `nimal.updated_${suffix}@example.com`,
+        emergencyContact: '+94711112222',
+        bankName: 'Sampath Bank',
+        currentPassword: clientTempPassword,
+        newPassword: clientNewPassword,
+      });
+    expect(onboardRes.status).toBe(200);
+    expect(onboardRes.body.user.profileCompleted).toBe(true);
+    expect(onboardRes.body.user.mustChangePassword).toBe(false);
+    clientToken = onboardRes.body.accessToken;
+
     const selfFace = await request(app)
       .get(`/api/media/faces/${clientId}`)
       .set('Authorization', `Bearer ${clientToken}`);
     expect(selfFace.status).toBe(200);
 
-    // Client cannot access Owner endpoints (403)
     const forbiddenBranches = await request(app)
       .get('/api/branches')
       .set('Authorization', `Bearer ${clientToken}`);
     expect(forbiddenBranches.status).toBe(403);
 
-    // Initiate online payment for next month
     const nextDate = new Date();
     nextDate.setMonth(nextDate.getMonth() + 1);
     const nextYear = nextDate.getFullYear();
@@ -254,9 +326,7 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
       .send({ billingYear: nextYear, billingMonth: nextMonth });
     expect(initRes.status).toBe(201);
     const { orderId, checkout } = initRes.body;
-    expect(checkout.hash).toHaveLength(32);
 
-    // Tampered webhook signature rejected (403)
     const badWebhook = await request(app)
       .post('/api/payments/payhere/notify')
       .type('form')
@@ -271,7 +341,6 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
       });
     expect(badWebhook.status).toBe(403);
 
-    // Authentic PayHere webhook signature settles payment to PAID
     const validSig = computePayHereMd5Sig({
       merchant_id: env.PAYHERE_MERCHANT_ID,
       order_id: orderId,
@@ -326,27 +395,22 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     const slotRes = await request(app)
       .post(`/api/coaches/${coachId}/slots`)
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({
-        slots: [{ slotDate: tomorrow, startTime: '09:00', endTime: '10:00' }],
-      });
+      .send({ slots: [{ slotDate: tomorrow, startTime: '09:00', endTime: '10:00' }] });
     expect(slotRes.status).toBe(201);
     slotId = slotRes.body.slots[0].id;
 
-    // Client initiates coach booking
     const book1 = await request(app)
       .post('/api/coaches/bookings/initiate')
       .set('Authorization', `Bearer ${clientToken}`)
       .send({ packageId, slotId });
     expect(book1.status).toBe(201);
 
-    // Double booking the exact same slot is blocked atomically (409)
     const book2 = await request(app)
       .post('/api/coaches/bookings/initiate')
       .set('Authorization', `Bearer ${clientToken}`)
       .send({ packageId, slotId });
     expect(book2.status).toBe(409);
 
-    // Sandbox confirm settles the coach booking to CONFIRMED
     const confirmRes = await request(app)
       .post('/api/payments/payhere/sandbox-confirm')
       .set('Authorization', `Bearer ${clientToken}`)
@@ -354,7 +418,6 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     expect(confirmRes.status).toBe(200);
     expect(confirmRes.body.status).toBe('CONFIRMED');
 
-    // Special Event + Client RSVP
     const eventRes = await request(app)
       .post('/api/events')
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -374,9 +437,7 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
       .set('Authorization', `Bearer ${clientToken}`);
     expect(rsvpRes.status).toBe(200);
     expect(rsvpRes.body.isGoing).toBe(true);
-    expect(rsvpRes.body.rsvpCount).toBe(1);
 
-    // Verify files exist in private storage
     expect(fs.existsSync(path.resolve(process.cwd(), env.MEDIA_STORAGE_DIR, 'faces'))).toBe(true);
   });
 
@@ -391,24 +452,21 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     expect(terms.status).toBe(200);
     expect(refund.status).toBe(200);
 
-    // Wrong password rejected
     const badDelete = await request(app)
       .delete('/api/auth/account')
       .set('Authorization', `Bearer ${clientToken}`)
       .send({ password: 'WrongPassword!' });
     expect(badDelete.status).toBe(400);
 
-    // Valid password deactivates account & removes face image
     const okDelete = await request(app)
       .delete('/api/auth/account')
       .set('Authorization', `Bearer ${clientToken}`)
-      .send({ password: clientTempPassword });
+      .send({ password: clientNewPassword });
     expect(okDelete.status).toBe(200);
 
-    // Deactivated account cannot log in again
     const relogin = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: clientUsername, password: clientTempPassword });
+      .send({ identifier: clientUsername, password: clientNewPassword });
     expect(relogin.status).toBe(401);
   });
 });

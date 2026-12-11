@@ -9,7 +9,6 @@ import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/futuristic_background.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/neon_button.dart';
-import 'owner_register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -182,7 +181,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Gym Owners & Registered Athletes use one unified secure portal.',
+                              'Exclusive BODY LABS portal — sign in with your owner or member credentials.',
                               style: AppTheme.body(size: 12.5, color: AppColors.silver),
                             ),
                             const SizedBox(height: 20),
@@ -253,22 +252,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               loading: _loading,
                               onPressed: _submit,
                             ),
-                            const SizedBox(height: 14),
-                            NeonButton(
-                              label: 'Register New Gym Owner',
-                              icon: Icons.add_business_rounded,
-                              outlined: true,
-                              color: AppColors.silver,
-                              height: 48,
-                              onPressed: _loading
-                                  ? null
-                                  : () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => const OwnerRegisterScreen(),
-                                        ),
-                                      );
-                                    },
+                            const SizedBox(height: 12),
+                            Text(
+                              'New gym member? Ask the Body Labs front desk to register you and send your login credentials.',
+                              textAlign: TextAlign.center,
+                              style: AppTheme.body(size: 11.5, color: AppColors.slate),
                             ),
                           ],
                         ),
@@ -291,8 +279,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                _demoChip('Owner Portal', 'owner', 'Owner@2026!', AppColors.crimson),
-                                _demoChip('Client (Due)', 'dilshan', 'Client@2026!', AppColors.amber),
+                                _demoChip(
+                                  'Owner (Ishara)',
+                                  'IsharaBody@2021',
+                                  '1234',
+                                  AppColors.crimson,
+                                ),
+                                _demoChip('Client (1st Login)', 'dilshan', 'Client@2026!', AppColors.amber),
                                 _demoChip('Client (Paid)', 'kasun', 'Client@2026!', AppColors.emerald),
                               ],
                             ),

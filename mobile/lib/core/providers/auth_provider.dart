@@ -131,34 +131,62 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> registerOwner({
-    required String fullName,
-    required String username,
-    required String password,
-    String? email,
-    String? phone,
-    required String branchName,
-    required String branchCode,
-    required String branchAddress,
-    required String branchPhone,
-    required int defaultMonthlyFeeLkr,
+  Future<Map<String, dynamic>> requestPhoneOtp(
+    String phone, {
+    String purpose = 'OWNER_SECURITY_VERIFY',
   }) async {
     try {
       final res = await api.dio.post(
-        '/api/auth/register-owner',
+        '/api/auth/otp/request',
+        data: {'phone': phone.trim(), 'purpose': purpose},
+      );
+      return Map<String, dynamic>.from(res.data as Map);
+    } catch (e) {
+      throw ApiException(ApiClient.extractError(e));
+    }
+  }
+
+  Future<String> verifyPhoneOtp(
+    String phone,
+    String code, {
+    String purpose = 'OWNER_SECURITY_VERIFY',
+  }) async {
+    try {
+      final res = await api.dio.post(
+        '/api/auth/otp/verify',
+        data: {'phone': phone.trim(), 'code': code.trim(), 'purpose': purpose},
+      );
+      return res.data['otpVerificationToken'] as String;
+    } catch (e) {
+      throw ApiException(ApiClient.extractError(e));
+    }
+  }
+
+  Future<void> completeOwnerSecuritySetup({
+    required String otpVerificationToken,
+    String? fullName,
+    String? newUsername,
+    String? newPassword,
+    String? email,
+    String? bankName,
+    String? bankBranch,
+    String? bankAccountHolder,
+    String? bankAccountNumber,
+  }) async {
+    try {
+      final res = await api.dio.patch(
+        '/api/auth/owner/setup',
         data: {
-          'fullName': fullName.trim(),
-          'username': username.trim(),
-          'password': password,
-          if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
-          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
-          'initialBranch': {
-            'name': branchName.trim(),
-            'code': branchCode.trim().toUpperCase(),
-            'address': branchAddress.trim(),
-            'phone': branchPhone.trim(),
-            'defaultMonthlyFeeLkr': defaultMonthlyFeeLkr,
-          },
+          'otpVerificationToken': otpVerificationToken,
+          if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
+          if (newUsername != null && newUsername.trim().isNotEmpty)
+            'newUsername': newUsername.trim(),
+          if (newPassword != null && newPassword.isNotEmpty) 'newPassword': newPassword,
+          if (email != null) 'email': email.trim(),
+          if (bankName != null) 'bankName': bankName.trim(),
+          if (bankBranch != null) 'bankBranch': bankBranch.trim(),
+          if (bankAccountHolder != null) 'bankAccountHolder': bankAccountHolder.trim(),
+          if (bankAccountNumber != null) 'bankAccountNumber': bankAccountNumber.trim(),
         },
       );
       final data = res.data as Map<String, dynamic>;
@@ -173,13 +201,61 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  Future<void> completeClientOnboarding({
+    String? phone,
+    String? email,
+    String? nicNumber,
+    String? emergencyContact,
+    String? bankName,
+    String? bankBranch,
+    String? bankAccountHolder,
+    String? bankAccountNumber,
+    String? currentPassword,
+    String? newPassword,
+  }) async {
+    try {
+      final res = await api.dio.patch(
+        '/api/auth/client/onboarding',
+        data: {
+          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+          if (email != null) 'email': email.trim(),
+          if (nicNumber != null) 'nicNumber': nicNumber.trim(),
+          if (emergencyContact != null) 'emergencyContact': emergencyContact.trim(),
+          if (bankName != null) 'bankName': bankName.trim(),
+          if (bankBranch != null) 'bankBranch': bankBranch.trim(),
+          if (bankAccountHolder != null) 'bankAccountHolder': bankAccountHolder.trim(),
+          if (bankAccountNumber != null) 'bankAccountNumber': bankAccountNumber.trim(),
+          if (currentPassword != null && currentPassword.isNotEmpty)
+            'currentPassword': currentPassword,
+          if (newPassword != null && newPassword.isNotEmpty) 'newPassword': newPassword,
+        },
+      );
+      final data = res.data as Map<String, dynamic>;
+      if (data['accessToken'] is String && data['refreshToken'] is String) {
+        await storage.saveTokens(
+          accessToken: data['accessToken'] as String,
+          refreshToken: data['refreshToken'] as String,
+        );
+        api.setCachedAccessToken(data['accessToken'] as String);
+      }
+      await refreshMe();
+    } catch (e) {
+      throw ApiException(ApiClient.extractError(e));
+    }
+  }
+
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword, {
+    String? otpVerificationToken,
+  }) async {
     try {
       final res = await api.dio.post(
         '/api/auth/change-password',
         data: {
           'currentPassword': currentPassword,
           'newPassword': newPassword,
+          if (otpVerificationToken != null) 'otpVerificationToken': otpVerificationToken,
         },
       );
       final data = res.data as Map<String, dynamic>;

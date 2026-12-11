@@ -5,7 +5,13 @@ class AppUser {
   final String fullName;
   final String? phone;
   final String role; // "OWNER" | "CLIENT"
+  final bool phoneVerified;
+  final bool profileCompleted;
   final bool mustChangePassword;
+  final String? bankName;
+  final String? bankBranch;
+  final String? bankAccountHolder;
+  final String? bankAccountNumber;
 
   const AppUser({
     required this.id,
@@ -14,7 +20,13 @@ class AppUser {
     required this.fullName,
     this.phone,
     required this.role,
+    this.phoneVerified = false,
+    this.profileCompleted = true,
     this.mustChangePassword = false,
+    this.bankName,
+    this.bankBranch,
+    this.bankAccountHolder,
+    this.bankAccountNumber,
   });
 
   bool get isOwner => role == 'OWNER';
@@ -27,7 +39,13 @@ class AppUser {
         fullName: j['fullName'] as String,
         phone: j['phone'] as String?,
         role: j['role'] as String,
+        phoneVerified: (j['phoneVerified'] as bool?) ?? false,
+        profileCompleted: (j['profileCompleted'] as bool?) ?? true,
         mustChangePassword: (j['mustChangePassword'] as bool?) ?? false,
+        bankName: j['bankName'] as String?,
+        bankBranch: j['bankBranch'] as String?,
+        bankAccountHolder: j['bankAccountHolder'] as String?,
+        bankAccountNumber: j['bankAccountNumber'] as String?,
       );
 }
 
@@ -96,6 +114,8 @@ class ClientProfileModel {
   final String cardNumber;
   final String fullName;
   final String phone;
+  final String? nicNumber;
+  final String? emergencyContact;
   final int monthlyFeeLkr;
   final String status;
   final DateTime joinDate;
@@ -108,6 +128,8 @@ class ClientProfileModel {
     required this.cardNumber,
     required this.fullName,
     required this.phone,
+    this.nicNumber,
+    this.emergencyContact,
     required this.monthlyFeeLkr,
     required this.status,
     required this.joinDate,
@@ -121,6 +143,8 @@ class ClientProfileModel {
         cardNumber: j['cardNumber'] as String,
         fullName: j['fullName'] as String,
         phone: j['phone'] as String,
+        nicNumber: j['nicNumber'] as String?,
+        emergencyContact: j['emergencyContact'] as String?,
         monthlyFeeLkr: (j['monthlyFeeLkr'] as num).toInt(),
         status: (j['status'] as String?) ?? 'ACTIVE',
         joinDate: DateTime.tryParse((j['joinDate'] as String?) ?? '') ?? DateTime.now(),
