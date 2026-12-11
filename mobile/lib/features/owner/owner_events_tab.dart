@@ -1,5 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
@@ -66,6 +69,8 @@ class _OwnerEventsTabState extends ConsumerState<OwnerEventsTab> {
     final descCtrl = TextEditingController();
     final locationCtrl = TextEditingController();
     final capCtrl = TextEditingController(text: '80');
+    XFile? pickedBanner;
+    Uint8List? bannerBytes;
     bool saving = false;
 
     final ok = await showModalBottomSheet<bool>(
@@ -81,6 +86,34 @@ class _OwnerEventsTabState extends ConsumerState<OwnerEventsTab> {
               children: [
                 Text('PUBLISH SPECIAL EVENT', style: AppTheme.display(size: 16)),
                 const SizedBox(height: 14),
+                if (bannerBytes != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.memory(bannerBytes!, height: 120, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final img = await ImagePicker().pickImage(
+                      source: ImageSource.gallery,
+                      maxWidth: 1400,
+                      imageQuality: 85,
+                    );
+                    if (img != null) {
+                      final b = await img.readAsBytes();
+                      setModal(() {
+                        pickedBanner = img;
+                        bannerBytes = b;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.image_outlined, size: 17),
+                  label: Text(
+                    bannerBytes == null ? 'Upload Event Banner (Optional)' : 'Change Event Banner',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: titleCtrl,
                   decoration: const InputDecoration(labelText: 'Event Title'),
@@ -162,7 +195,7 @@ class _OwnerEventsTabState extends ConsumerState<OwnerEventsTab> {
                   onPressed: () async {
                     setModal(() => saving = true);
                     try {
-                      await ref.read(apiClientProvider).dio.post('/api/events', data: {
+                      final map = <String, dynamic>{
                         if (branchId != null) 'branchId': branchId,
                         'title': titleCtrl.text.trim(),
                         'description': descCtrl.text.trim(),
@@ -171,7 +204,25 @@ class _OwnerEventsTabState extends ConsumerState<OwnerEventsTab> {
                         'location': locationCtrl.text.trim(),
                         if (capCtrl.text.trim().isNotEmpty)
                           'maxCapacity': int.tryParse(capCtrl.text.trim()),
-                      });
+                      };
+                      if (bannerBytes != null && pickedBanner != null) {
+                        final fname = pickedBanner!.name.isNotEmpty ? pickedBanner!.name : 'banner.jpg';
+                        final lower = fname.toLowerCase();
+                        final subtype = lower.endsWith('.png')
+                            ? 'png'
+                            : lower.endsWith('.webp')
+                                ? 'webp'
+                                : 'jpeg';
+                        map['banner'] = MultipartFile.fromBytes(
+                          bannerBytes!,
+                          filename: fname,
+                          contentType: DioMediaType('image', subtype),
+                        );
+                      }
+                      await ref.read(apiClientProvider).dio.post(
+                            '/api/events',
+                            data: FormData.fromMap(map),
+                          );
                       if (ctx.mounted) Navigator.of(ctx).pop(true);
                     } catch (e) {
                       setModal(() => saving = false);
@@ -261,6 +312,25 @@ class _OwnerEventsTabState extends ConsumerState<OwnerEventsTab> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (ev.bannerUrl != null) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: Image.network(
+                                          ref.read(apiClientProvider).resolveMediaUrl(ev.bannerUrl),
+                                          height: 140,
+                                          width: double.infinity,
+                                          fit: BoxFit.cover,
+                                          headers: {
+                                            if (ref.read(apiClientProvider).cachedAccessToken !=
+                                                null)
+                                              'Authorization':
+                                                  'Bearer ${ref.read(apiClientProvider).cachedAccessToken}',
+                                          },
+                                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                    ],
                                     Row(
                                       children: [
                                         Container(

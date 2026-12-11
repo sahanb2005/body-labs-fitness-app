@@ -379,4 +379,36 @@ describe('BODY LABS API — Security & Core Workflow Verification', () => {
     // Verify files exist in private storage
     expect(fs.existsSync(path.resolve(process.cwd(), env.MEDIA_STORAGE_DIR, 'faces'))).toBe(true);
   });
+
+  it('serves compliance legal pages and supports password-verified account deactivation', async () => {
+    const [priv, terms, refund] = await Promise.all([
+      request(app).get('/privacy'),
+      request(app).get('/terms'),
+      request(app).get('/refund-policy'),
+    ]);
+    expect(priv.status).toBe(200);
+    expect(priv.text).toContain('Privacy Policy');
+    expect(terms.status).toBe(200);
+    expect(refund.status).toBe(200);
+
+    // Wrong password rejected
+    const badDelete = await request(app)
+      .delete('/api/auth/account')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({ password: 'WrongPassword!' });
+    expect(badDelete.status).toBe(400);
+
+    // Valid password deactivates account & removes face image
+    const okDelete = await request(app)
+      .delete('/api/auth/account')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({ password: clientTempPassword });
+    expect(okDelete.status).toBe(200);
+
+    // Deactivated account cannot log in again
+    const relogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: clientUsername, password: clientTempPassword });
+    expect(relogin.status).toBe(401);
+  });
 });

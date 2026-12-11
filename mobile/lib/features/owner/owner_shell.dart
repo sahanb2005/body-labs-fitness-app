@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/account_security_sheet.dart';
 import '../../shared/widgets/futuristic_background.dart';
 import '../../shared/widgets/neon_button.dart';
 import 'owner_coaches_tab.dart';
@@ -79,13 +80,18 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
                   child: _branchTile(
                     ctx,
                     title: b.name,
-                    subtitle: '${b.address} • Due Day ${b.monthEndDueDay}',
+                    subtitle:
+                        '${b.address} • LKR ${b.defaultMonthlyFeeLkr} • Due Day ${b.monthEndDueDay}',
                     code: b.code,
                     selected: auth.selectedBranchId == b.id,
                     onTap: () {
                       ref.read(authProvider.notifier).selectBranch(b.id);
                       _triggerRefresh();
                       Navigator.of(ctx).pop();
+                    },
+                    onEdit: () {
+                      Navigator.of(ctx).pop();
+                      _openBranchFormSheet(existing: b);
                     },
                   ),
                 ),
@@ -104,6 +110,7 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
     required String code,
     required bool selected,
     required VoidCallback onTap,
+    VoidCallback? onEdit,
   }) {
     return InkWell(
       onTap: onTap,
@@ -145,6 +152,12 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
                 ],
               ),
             ),
+            if (onEdit != null)
+              IconButton(
+                tooltip: 'Edit Branch Settings',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.cyan),
+              ),
             if (selected) const Icon(Icons.check_circle, color: AppColors.crimson),
           ],
         ),
@@ -152,13 +165,16 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
     );
   }
 
-  Future<void> _openCreateBranchSheet() async {
-    final nameCtrl = TextEditingController();
-    final codeCtrl = TextEditingController();
-    final addressCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final feeCtrl = TextEditingController(text: '7000');
-    final dueCtrl = TextEditingController(text: '28');
+  Future<void> _openCreateBranchSheet() => _openBranchFormSheet();
+
+  Future<void> _openBranchFormSheet({BranchModel? existing}) async {
+    final isEdit = existing != null;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final codeCtrl = TextEditingController(text: existing?.code ?? '');
+    final addressCtrl = TextEditingController(text: existing?.address ?? '');
+    final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
+    final feeCtrl = TextEditingController(text: '${existing?.defaultMonthlyFeeLkr ?? 7000}');
+    final dueCtrl = TextEditingController(text: '${existing?.monthEndDueDay ?? 28}');
     bool saving = false;
 
     await showModalBottomSheet<void>(
@@ -177,7 +193,10 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('REGISTER GYM BRANCH', style: AppTheme.display(size: 16)),
+                Text(
+                  isEdit ? 'EDIT BRANCH SETTINGS' : 'REGISTER GYM BRANCH',
+                  style: AppTheme.display(size: 16),
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: nameCtrl,
@@ -231,21 +250,26 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
                 ),
                 const SizedBox(height: 18),
                 NeonButton(
-                  label: 'Create Branch',
-                  icon: Icons.add_business_rounded,
+                  label: isEdit ? 'Save Branch Changes' : 'Create Branch',
+                  icon: isEdit ? Icons.save_rounded : Icons.add_business_rounded,
                   loading: saving,
                   onPressed: () async {
                     setModalState(() => saving = true);
                     try {
                       final api = ref.read(apiClientProvider);
-                      await api.dio.post('/api/branches', data: {
+                      final payload = {
                         'name': nameCtrl.text.trim(),
                         'code': codeCtrl.text.trim().toUpperCase(),
                         'address': addressCtrl.text.trim(),
                         'phone': phoneCtrl.text.trim(),
                         'defaultMonthlyFeeLkr': int.tryParse(feeCtrl.text.trim()) ?? 6500,
                         'monthEndDueDay': int.tryParse(dueCtrl.text.trim()) ?? 28,
-                      });
+                      };
+                      if (isEdit) {
+                        await api.dio.patch('/api/branches/${existing.id}', data: payload);
+                      } else {
+                        await api.dio.post('/api/branches', data: payload);
+                      }
                       await ref.read(authProvider.notifier).refreshMe();
                       _triggerRefresh();
                       if (ctx.mounted) Navigator.of(ctx).pop();
@@ -367,9 +391,14 @@ class _OwnerShellState extends ConsumerState<OwnerShell> {
                           color: AppColors.crimson, size: 20),
                     ),
                     IconButton(
+                      tooltip: 'Security & Privacy',
+                      onPressed: () => showAccountSecuritySheet(context, ref),
+                      icon: const Icon(Icons.security_rounded, color: AppColors.silver, size: 20),
+                    ),
+                    IconButton(
                       tooltip: 'Logout',
                       onPressed: () => ref.read(authProvider.notifier).logout(),
-                      icon: const Icon(Icons.logout_rounded, color: AppColors.silver, size: 21),
+                      icon: const Icon(Icons.logout_rounded, color: AppColors.silver, size: 20),
                     ),
                   ],
                 ),

@@ -14,7 +14,12 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   CORS_ORIGINS: z.string().default('*'),
+  MEDIA_STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
   MEDIA_STORAGE_DIR: z.string().default('./storage'),
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().optional(),
   PAYHERE_SANDBOX: z
     .string()
     .default('true')

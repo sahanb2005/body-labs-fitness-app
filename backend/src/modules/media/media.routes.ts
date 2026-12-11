@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../config/prisma.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { AppError } from '../../middleware/errorHandler.js';
-import { resolveSafeMediaPath } from '../../utils/media.js';
+import { readSecureImageBuffer } from '../../utils/media.js';
 
 export const mediaRouter = Router();
 
@@ -25,15 +25,15 @@ mediaRouter.get('/faces/:clientId', async (req, res, next) => {
       throw new AppError(403, 'Not authorized to view this face image');
     }
 
-    const filePath = resolveSafeMediaPath('faces', client.faceImageKey);
-    if (!filePath) {
+    const buffer = await readSecureImageBuffer('faces', client.faceImageKey);
+    if (!buffer) {
       throw new AppError(404, 'Face photo file missing');
     }
 
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(filePath);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -63,13 +63,13 @@ mediaRouter.get('/coaches/:coachId', async (req, res, next) => {
       }
     }
 
-    const filePath = resolveSafeMediaPath('coaches', coach.photoKey);
-    if (!filePath) throw new AppError(404, 'Coach photo missing');
+    const buffer = await readSecureImageBuffer('coaches', coach.photoKey);
+    if (!buffer) throw new AppError(404, 'Coach photo missing');
 
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('Cache-Control', 'private, max-age=600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(filePath);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -96,13 +96,13 @@ mediaRouter.get('/events/:eventId', async (req, res, next) => {
       }
     }
 
-    const filePath = resolveSafeMediaPath('events', event.bannerKey);
-    if (!filePath) throw new AppError(404, 'Event banner missing');
+    const buffer = await readSecureImageBuffer('events', event.bannerKey);
+    if (!buffer) throw new AppError(404, 'Event banner missing');
 
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('Cache-Control', 'private, max-age=600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(filePath);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }

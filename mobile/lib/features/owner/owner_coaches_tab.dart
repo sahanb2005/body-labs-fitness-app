@@ -1,10 +1,14 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/widgets/authorized_face_avatar.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/neon_button.dart';
 import 'owner_shell.dart';
@@ -71,6 +75,8 @@ class _OwnerCoachesTabState extends ConsumerState<OwnerCoachesTab> {
     final specCtrl = TextEditingController();
     final bioCtrl = TextEditingController();
     final expCtrl = TextEditingController(text: '4');
+    XFile? pickedPhoto;
+    Uint8List? photoBytes;
     bool saving = false;
 
     final ok = await showModalBottomSheet<bool>(
@@ -86,6 +92,49 @@ class _OwnerCoachesTabState extends ConsumerState<OwnerCoachesTab> {
               children: [
                 Text('ADD GYM COACH', style: AppTheme.display(size: 16)),
                 const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: AppColors.obsidianElevated,
+                        border: Border.all(
+                          color: photoBytes != null ? AppColors.emerald : AppColors.glassBorder,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: photoBytes != null
+                            ? Image.memory(photoBytes!, fit: BoxFit.cover)
+                            : const Icon(Icons.person_outline_rounded, color: AppColors.silver),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final img = await ImagePicker().pickImage(
+                            source: ImageSource.gallery,
+                            maxWidth: 900,
+                            imageQuality: 85,
+                          );
+                          if (img != null) {
+                            final b = await img.readAsBytes();
+                            setModal(() {
+                              pickedPhoto = img;
+                              photoBytes = b;
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.photo_camera_rounded, size: 17),
+                        label: const Text('Upload Coach Photo (Optional)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: branchId,
                   dropdownColor: AppColors.obsidianElevated,
@@ -125,13 +174,31 @@ class _OwnerCoachesTabState extends ConsumerState<OwnerCoachesTab> {
                   onPressed: () async {
                     setModal(() => saving = true);
                     try {
-                      await ref.read(apiClientProvider).dio.post('/api/coaches', data: {
+                      final map = <String, dynamic>{
                         'branchId': branchId,
                         'name': nameCtrl.text.trim(),
                         'specialty': specCtrl.text.trim(),
                         'bio': bioCtrl.text.trim(),
                         'experienceYears': int.tryParse(expCtrl.text.trim()) ?? 3,
-                      });
+                      };
+                      if (photoBytes != null && pickedPhoto != null) {
+                        final fname = pickedPhoto!.name.isNotEmpty ? pickedPhoto!.name : 'coach.jpg';
+                        final lower = fname.toLowerCase();
+                        final subtype = lower.endsWith('.png')
+                            ? 'png'
+                            : lower.endsWith('.webp')
+                                ? 'webp'
+                                : 'jpeg';
+                        map['photo'] = MultipartFile.fromBytes(
+                          photoBytes!,
+                          filename: fname,
+                          contentType: DioMediaType('image', subtype),
+                        );
+                      }
+                      await ref.read(apiClientProvider).dio.post(
+                            '/api/coaches',
+                            data: FormData.fromMap(map),
+                          );
                       if (ctx.mounted) Navigator.of(ctx).pop(true);
                     } catch (e) {
                       setModal(() => saving = false);
@@ -426,15 +493,12 @@ class _OwnerCoachesTabState extends ConsumerState<OwnerCoachesTab> {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: AppColors.crimson.withValues(alpha: 0.16),
-                      border: Border.all(color: AppColors.crimson),
-                    ),
-                    child: const Icon(Icons.fitness_center_rounded, color: AppColors.crimson),
+                  AuthorizedFaceAvatar(
+                    imageUrl: coach.photoUrl,
+                    fullName: coach.name,
+                    size: 48,
+                    ringColor: AppColors.crimson,
+                    borderRadius: 14,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -448,6 +512,22 @@ class _OwnerCoachesTabState extends ConsumerState<OwnerCoachesTab> {
                             style: AppTheme.body(size: 11.5, color: AppColors.silver)),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove Coach',
+                    onPressed: () async {
+                      try {
+                        await ref.read(apiClientProvider).dio.delete('/api/coaches/${coach.id}');
+                        _load();
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(ApiClient.extractError(e))),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.silver),
                   ),
                 ],
               ),

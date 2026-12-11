@@ -261,7 +261,7 @@ class _OwnerDashboardTabState extends ConsumerState<OwnerDashboardTab> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Pending: ${formatLkr(d.pendingRevenueLkr)} across ${d.unpaidCount} unpaid members',
+                  'This month pending: ${formatLkr(d.pendingRevenueLkr)} (${d.unpaidCount} unpaid • tap Unpaid tab for total arrears)',
                   style: AppTheme.body(size: 12.5, color: AppColors.silver),
                 ),
                 const SizedBox(height: 14),

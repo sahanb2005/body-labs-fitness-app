@@ -2,12 +2,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Note: usesCleartextTraffic is enabled for local dev (10.0.2.2 / LAN IP). Set to false with HTTPS in production. -->
+    <!-- Strict HTTPS in release builds; debug/AndroidManifest.xml enables cleartext for local dev only -->
     <application
         android:label="BODY LABS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -49,6 +49,10 @@
         <intent>
             <action android:name="android.intent.action.DIAL"/>
             <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
         </intent>
     </queries>
 </manifest>

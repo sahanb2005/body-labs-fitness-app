@@ -13,6 +13,7 @@ import {
   signAccessToken,
   UserRole,
 } from '../../utils/jwt.js';
+import { deleteSecureImage } from '../../utils/media.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 
 export const authRouter = Router();
@@ -68,6 +69,10 @@ const refreshSchema = z.object({
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
   newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128),
+});
+
+const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(128),
 });
 
 async function issueTokenPair(user: { id: string; username: string; role: string }) {
@@ -419,6 +424,63 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
             }
           : undefined,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// App Store & Google Play Compliance: authenticated self-service account deactivation/deletion
+authRouter.delete('/account', requireAuth, async (req, res, next) => {
+  try {
+    const { password } = deleteAccountSchema.parse(req.body);
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      include: { clientProfile: true },
+    });
+    if (!user) throw new AppError(404, 'User not found');
+
+    if (!verifyPassword(password, user.passwordHash)) {
+      throw new AppError(400, 'Password is incorrect');
+    }
+
+    const faceKeyToRemove = user.clientProfile?.faceImageKey ?? null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      if (user.clientProfile) {
+        await tx.clientProfile.update({
+          where: { id: user.clientProfile.id },
+          data: {
+            status: 'INACTIVE',
+            faceImageKey: null,
+          },
+        });
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: { isActive: false },
+      });
+    });
+
+    if (faceKeyToRemove) {
+      await deleteSecureImage('faces', faceKeyToRemove);
+    }
+
+    await recordAuditLog({
+      actorUserId: user.id,
+      action: 'ACCOUNT_DEACTIVATED_BY_USER',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { role: user.role },
+      ipAddress: extractClientIp(req),
+    });
+
+    res.json({ message: 'Account deactivated and face data removed successfully' });
   } catch (err) {
     next(err);
   }

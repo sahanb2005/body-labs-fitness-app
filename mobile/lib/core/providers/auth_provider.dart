@@ -212,6 +212,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
     api.setCachedAccessToken(null);
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
+
+  Future<void> deleteAccount(String password) async {
+    try {
+      await api.dio.delete('/api/auth/account', data: {'password': password});
+      await storage.clearTokens();
+      api.setCachedAccessToken(null);
+      state = const AuthState(status: AuthStatus.unauthenticated);
+    } catch (e) {
+      throw ApiException(ApiClient.extractError(e));
+    }
+  }
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {

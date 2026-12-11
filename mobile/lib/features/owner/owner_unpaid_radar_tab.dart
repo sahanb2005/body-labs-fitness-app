@@ -230,6 +230,28 @@ class _OwnerUnpaidRadarTabState extends ConsumerState<OwnerUnpaidRadarTab> {
     );
   }
 
+  Future<void> _sendWhatsAppReminder(UnpaidClientItem item) async {
+    final digits = item.phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final intlPhone = digits.startsWith('0')
+        ? '94${digits.substring(1)}'
+        : (digits.startsWith('94') ? digits : '94$digits');
+    final monthsText = item.unpaidMonths.isNotEmpty
+        ? item.unpaidMonths.map((m) => m.label).join(', ')
+        : _monthText;
+    final msg =
+        'Hi ${item.fullName}, friendly reminder from BODY LABS FITNESS NETWORK (${item.branchName}). '
+        'Your monthly membership (Card: ${item.cardNumber}) for $monthsText is pending '
+        '(${formatLkr(item.totalDueLkr)}). You can pay at the gym desk or online via the Body Labs app. Thank you!';
+    final uri = Uri.parse('https://wa.me/$intlPhone?text=${Uri.encodeComponent(msg)}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open WhatsApp on this device')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<int>(ownerRefreshCounterProvider, (_, __) => _load());
@@ -351,6 +373,7 @@ class _OwnerUnpaidRadarTabState extends ConsumerState<OwnerUnpaidRadarTab> {
                                     await launchUrl(uri);
                                   }
                                 },
+                                onWhatsApp: () => _sendWhatsAppReminder(item),
                               ).animate().fadeIn(delay: (50 * i).ms).scale(
                                     begin: const Offset(0.95, 0.95),
                                     end: const Offset(1, 1),
@@ -404,12 +427,14 @@ class _UnpaidFaceCard extends StatelessWidget {
   final VoidCallback onOpenProfile;
   final VoidCallback onMarkPaid;
   final VoidCallback onCall;
+  final VoidCallback onWhatsApp;
 
   const _UnpaidFaceCard({
     required this.item,
     required this.onOpenProfile,
     required this.onMarkPaid,
     required this.onCall,
+    required this.onWhatsApp,
   });
 
   @override
@@ -516,6 +541,25 @@ class _UnpaidFaceCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 child: IconButton(
+                  tooltip: 'WhatsApp Reminder',
+                  onPressed: onWhatsApp,
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.emerald.withValues(alpha: 0.16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(color: AppColors.emerald.withValues(alpha: 0.5)),
+                    ),
+                  ),
+                  icon: const Icon(Icons.chat_rounded, size: 15, color: AppColors.emerald),
+                ),
+              ),
+              const SizedBox(width: 5),
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: IconButton(
+                  tooltip: 'Call Member',
                   onPressed: onCall,
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
@@ -525,7 +569,7 @@ class _UnpaidFaceCard extends StatelessWidget {
                       side: const BorderSide(color: AppColors.glassBorder),
                     ),
                   ),
-                  icon: const Icon(Icons.call_rounded, size: 16, color: AppColors.white),
+                  icon: const Icon(Icons.call_rounded, size: 15, color: AppColors.white),
                 ),
               ),
             ],

@@ -1,0 +1,7 @@
+# Copy this file to mobile/android/key.properties (ignored by Git!) when signing for Google Play Store:
+# Generate keystore once with:
+#   keytool -genkey -v -keystore upload-keystore.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias bodylabs
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=bodylabs
+storeFile=../upload-keystore.jks

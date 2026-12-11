@@ -249,6 +249,119 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     }
   }
 
+  Future<void> _openEditMemberModal() async {
+    final c = _client!;
+    final nameCtrl = TextEditingController(text: c.fullName);
+    final phoneCtrl = TextEditingController(text: c.phone);
+    final feeCtrl = TextEditingController(text: '${c.monthlyFeeLkr}');
+    String status = c.status;
+    bool saving = false;
+
+    final updated = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('EDIT / PAUSE MEMBER', style: AppTheme.display(size: 15)),
+                const SizedBox(height: 6),
+                Text(
+                  'Set status to PAUSED or INACTIVE if member stopped training so they no longer appear in Unpaid Radar.',
+                  style: AppTheme.body(size: 12, color: AppColors.silver),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Full Name'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(labelText: 'Phone'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: feeCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Monthly Fee (LKR)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: status,
+                  dropdownColor: AppColors.obsidianElevated,
+                  decoration: const InputDecoration(labelText: 'Membership Status'),
+                  items: const [
+                    DropdownMenuItem(value: 'ACTIVE', child: Text('ACTIVE (Billed Monthly)')),
+                    DropdownMenuItem(value: 'PAUSED', child: Text('PAUSED (Temporarily Frozen)')),
+                    DropdownMenuItem(value: 'INACTIVE', child: Text('INACTIVE (Left Gym)')),
+                  ],
+                  onChanged: (v) => setModal(() => status = v ?? status),
+                ),
+                const SizedBox(height: 18),
+                NeonButton(
+                  label: 'Save Member Changes',
+                  icon: Icons.save_rounded,
+                  loading: saving,
+                  onPressed: () async {
+                    setModal(() => saving = true);
+                    try {
+                      await ref.read(apiClientProvider).dio.patch(
+                        '/api/clients/${c.id}',
+                        data: {
+                          'fullName': nameCtrl.text.trim(),
+                          'phone': phoneCtrl.text.trim(),
+                          'monthlyFeeLkr': int.tryParse(feeCtrl.text.trim()) ?? c.monthlyFeeLkr,
+                          'status': status,
+                        },
+                      );
+                      if (ctx.mounted) Navigator.of(ctx).pop(true);
+                    } catch (e) {
+                      setModal(() => saving = false);
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(content: Text(ApiClient.extractError(e))),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (updated == true) {
+      ref.read(ownerRefreshCounterProvider.notifier).state++;
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Member profile updated')),
+        );
+      }
+    }
+  }
+
   Future<void> _resetClientPassword() async {
     try {
       final api = ref.read(apiClientProvider);
@@ -305,12 +418,18 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
       appBar: AppBar(
         title: const Text('ATHLETE RECORD'),
         actions: [
-          if (_client != null)
+          if (_client != null) ...[
+            IconButton(
+              tooltip: 'Edit / Pause Member',
+              onPressed: _openEditMemberModal,
+              icon: const Icon(Icons.edit_note_rounded, color: AppColors.cyan),
+            ),
             IconButton(
               tooltip: 'Reset Client Login Password',
               onPressed: _resetClientPassword,
               icon: const Icon(Icons.key_rounded, color: AppColors.amber),
             ),
+          ],
         ],
       ),
       body: FuturisticBackground(

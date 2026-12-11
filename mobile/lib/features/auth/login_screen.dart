@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -117,15 +119,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: IconButton(
-                        tooltip: 'API Server Settings',
-                        onPressed: _openServerConfigDialog,
-                        icon: const Icon(Icons.settings_ethernet_rounded,
-                            color: AppColors.silver),
+                    if (kDebugMode)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton(
+                          tooltip: 'API Server Settings (Debug Only)',
+                          onPressed: _openServerConfigDialog,
+                          icon: const Icon(Icons.settings_ethernet_rounded,
+                              color: AppColors.silver),
+                        ),
                       ),
-                    ),
                     // Emblem with Crimson Halo
                     Container(
                       width: 118,
@@ -271,35 +274,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                     ).animate().fadeIn(delay: 250.ms).slideY(begin: 0.08, end: 0),
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 18),
+                      // Quick Demo Credential Chips (Debug builds only — hidden in Play/App Store releases)
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'QUICK DEMO ACCESS (DEBUG ONLY)',
+                              style: AppTheme.mono(size: 10, color: AppColors.silver),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _demoChip('Owner Portal', 'owner', 'Owner@2026!', AppColors.crimson),
+                                _demoChip('Client (Due)', 'dilshan', 'Client@2026!', AppColors.amber),
+                                _demoChip('Client (Paid)', 'kasun', 'Client@2026!', AppColors.emerald),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ).animate().fadeIn(delay: 380.ms),
+                    ],
                     const SizedBox(height: 18),
-                    // Quick Demo Credential Chips
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'QUICK DEMO ACCESS (SEEDED ACCOUNTS)',
-                            style: AppTheme.mono(size: 10, color: AppColors.silver),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _demoChip('Owner Portal', 'owner', 'Owner@2026!', AppColors.crimson),
-                              _demoChip('Client (Due)', 'dilshan', 'Client@2026!', AppColors.amber),
-                              _demoChip('Client (Paid)', 'kasun', 'Client@2026!', AppColors.emerald),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(delay: 380.ms),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 14,
+                      runSpacing: 4,
+                      children: [
+                        _legalLink('Privacy Policy', '/privacy'),
+                        _legalLink('Terms', '/terms'),
+                        _legalLink('Refund Policy', '/refund-policy'),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _legalLink(String label, String path) {
+    return GestureDetector(
+      onTap: () async {
+        final base = ref.read(apiClientProvider).baseUrl;
+        final uri = Uri.tryParse('$base$path');
+        if (uri != null && await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      },
+      child: Text(
+        label,
+        style: AppTheme.body(size: 11.5, color: AppColors.slate).copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: AppColors.slate,
         ),
       ),
     );

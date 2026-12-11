@@ -45,12 +45,43 @@ const initiateBookingSchema = z.object({
   notes: z.string().trim().max(300).optional(),
 });
 
+const PENDING_BOOKING_TTL_MS = 15 * 60 * 1000; // 15 minutes
+
+/**
+ * Automatically releases coach slots that were locked by a PENDING_PAYMENT booking
+ * when a client abandoned checkout / closed the app without completing payment.
+ */
+async function releaseExpiredPendingBookings(): Promise<void> {
+  const cutoff = new Date(Date.now() - PENDING_BOOKING_TTL_MS);
+  const expired = await prisma.coachBooking.findMany({
+    where: {
+      status: 'PENDING_PAYMENT',
+      bookedAt: { lt: cutoff },
+    },
+    select: { id: true, slotId: true },
+  });
+
+  if (expired.length === 0) return;
+
+  await prisma.$transaction([
+    prisma.coachBooking.updateMany({
+      where: { id: { in: expired.map((b) => b.id) }, status: 'PENDING_PAYMENT' },
+      data: { status: 'CANCELLED', notes: 'Auto-cancelled: payment session expired' },
+    }),
+    prisma.coachSlot.updateMany({
+      where: { id: { in: expired.map((b) => b.slotId) } },
+      data: { isBooked: false },
+    }),
+  ]);
+}
+
 // ==========================================
 // SHARED (OWNER + CLIENT) — LIST COACHES, PACKAGES & AVAILABLE SLOTS
 // ==========================================
 
 coachesRouter.get('/', requireAuth, async (req, res, next) => {
   try {
+    await releaseExpiredPendingBookings();
     const todayIso = new Date().toISOString().slice(0, 10);
     let targetBranchIds: string[] = [];
 
@@ -275,6 +306,42 @@ coachesRouter.delete(
   }
 );
 
+coachesRouter.delete(
+  '/:coachId',
+  requireAuth,
+  requireRole('OWNER'),
+  async (req, res, next) => {
+    try {
+      const coach = await prisma.coach.findFirst({
+        where: { id: String(req.params.coachId), branch: { ownerId: req.user!.id } },
+      });
+      if (!coach) throw new AppError(404, 'Coach not found');
+      await prisma.coach.update({ where: { id: coach.id }, data: { isActive: false } });
+      res.json({ deleted: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+coachesRouter.delete(
+  '/packages/:packageId',
+  requireAuth,
+  requireRole('OWNER'),
+  async (req, res, next) => {
+    try {
+      const pkg = await prisma.coachPackage.findFirst({
+        where: { id: String(req.params.packageId), coach: { branch: { ownerId: req.user!.id } } },
+      });
+      if (!pkg) throw new AppError(404, 'Package not found');
+      await prisma.coachPackage.update({ where: { id: pkg.id }, data: { isActive: false } });
+      res.json({ deleted: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 coachesRouter.get(
   '/bookings',
   requireAuth,
@@ -334,6 +401,7 @@ coachesRouter.post(
   requireRole('CLIENT'),
   async (req, res, next) => {
     try {
+      await releaseExpiredPendingBookings();
       const data = initiateBookingSchema.parse(req.body);
 
       const client = await prisma.clientProfile.findUnique({

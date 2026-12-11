@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/network/api_client.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/account_security_sheet.dart';
 import '../../shared/widgets/futuristic_background.dart';
-import '../../shared/widgets/neon_button.dart';
 import 'client_coaches_tab.dart';
 import 'client_events_tab.dart';
 import 'client_home_tab.dart';
@@ -23,77 +22,7 @@ class ClientShell extends ConsumerStatefulWidget {
 class _ClientShellState extends ConsumerState<ClientShell> {
   int _tabIndex = 0;
 
-  Future<void> _openChangePasswordDialog() async {
-    final currentCtrl = TextEditingController();
-    final newCtrl = TextEditingController();
-    bool saving = false;
-    String? err;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: Text('UPDATE PASSWORD', style: AppTheme.display(size: 15)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: currentCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Current Password'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: newCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'New Password (min 8 chars)'),
-              ),
-              if (err != null) ...[
-                const SizedBox(height: 10),
-                Text(err!, style: AppTheme.body(size: 12, color: AppColors.crimson)),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            SizedBox(
-              width: 140,
-              child: NeonButton(
-                label: 'Save',
-                height: 42,
-                loading: saving,
-                onPressed: () async {
-                  setModal(() {
-                    saving = true;
-                    err = null;
-                  });
-                  try {
-                    await ref
-                        .read(authProvider.notifier)
-                        .changePassword(currentCtrl.text, newCtrl.text);
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Password updated securely!')),
-                      );
-                    }
-                  } catch (e) {
-                    setModal(() {
-                      saving = false;
-                      err = ApiClient.extractError(e);
-                    });
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Future<void> _openSecuritySheet() => showAccountSecuritySheet(context, ref);
 
   @override
   Widget build(BuildContext context) {
@@ -159,8 +88,8 @@ class _ClientShellState extends ConsumerState<ClientShell> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Change Password',
-                      onPressed: _openChangePasswordDialog,
+                      tooltip: 'Security & Privacy',
+                      onPressed: _openSecuritySheet,
                       icon: Icon(
                         Icons.security_rounded,
                         color: (user?.mustChangePassword ?? false)
@@ -179,7 +108,7 @@ class _ClientShellState extends ConsumerState<ClientShell> {
               ),
               if (user?.mustChangePassword == true)
                 GestureDetector(
-                  onTap: _openChangePasswordDialog,
+                  onTap: _openSecuritySheet,
                   child: Container(
                     margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

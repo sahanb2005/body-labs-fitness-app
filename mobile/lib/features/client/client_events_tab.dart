@@ -102,6 +102,24 @@ class _ClientEventsTabState extends ConsumerState<ClientEventsTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (ev.bannerUrl != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.network(
+                      ref.read(apiClientProvider).resolveMediaUrl(ev.bannerUrl),
+                      height: 150,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      headers: {
+                        if (ref.read(apiClientProvider).cachedAccessToken != null)
+                          'Authorization':
+                              'Bearer ${ref.read(apiClientProvider).cachedAccessToken}',
+                      },
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Row(
                   children: [
                     Container(

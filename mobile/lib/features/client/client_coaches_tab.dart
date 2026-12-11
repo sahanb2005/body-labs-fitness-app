@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/widgets/authorized_face_avatar.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/neon_button.dart';
 import '../../shared/widgets/payhere_checkout_sheet.dart';
@@ -267,15 +268,12 @@ class _ClientCoachesTabState extends ConsumerState<ClientCoachesTab> {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: AppColors.cyan.withValues(alpha: 0.14),
-                      border: Border.all(color: AppColors.cyan),
-                    ),
-                    child: const Icon(Icons.fitness_center_rounded, color: AppColors.cyan),
+                  AuthorizedFaceAvatar(
+                    imageUrl: coach.photoUrl,
+                    fullName: coach.name,
+                    size: 50,
+                    ringColor: AppColors.cyan,
+                    borderRadius: 14,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
