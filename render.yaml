@@ -1,0 +1,39 @@
+# Render.com Free-Tier Blueprint (Zero Credit Card Required)
+# Connect with a FREE Neon.tech PostgreSQL DATABASE_URL during Blueprint setup.
+services:
+  - type: web
+    name: body-labs-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build:cloud
+    startCommand: npm run start:cloud
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: MEDIA_STORAGE_DRIVER
+        value: db
+      - key: PAYHERE_SANDBOX
+        value: "true"
+      - key: ALLOW_DEMO_OTP_PREVIEW
+        value: "true"
+      - key: PAYHERE_MERCHANT_ID
+        value: "1211149"
+      - key: PAYHERE_MERCHANT_SECRET
+        value: "sandbox_bodylabs_merchant_secret_replace_for_live"
+      - key: PAYHERE_CURRENCY
+        value: LKR
+      - key: APP_PUBLIC_BASE_URL
+        value: https://body-labs-api.onrender.com

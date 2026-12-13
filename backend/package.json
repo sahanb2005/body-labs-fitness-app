@@ -3,10 +3,15 @@
   "version": "1.0.0",
   "description": "BODY LABS FITNESS NETWORK - Super-Secure Backend API",
   "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
+    "build:cloud": "prisma generate --schema=prisma/schema.postgres.prisma && tsc",
     "start": "node dist/src/server.js",
+    "start:cloud": "prisma db push --schema=prisma/schema.postgres.prisma --accept-data-loss && node dist/prisma/seed.js && node dist/src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "seed": "tsx prisma/seed.ts",

@@ -372,8 +372,8 @@ authRouter.post('/otp/request', requireAuth, otpRateLimiter, async (req, res, ne
       ipAddress: extractClientIp(req),
     });
 
-    const isDevOrTest = env.NODE_ENV !== 'production';
-    if (isDevOrTest) {
+    const showOtpPreview = env.NODE_ENV !== 'production' || env.ALLOW_DEMO_OTP_PREVIEW;
+    if (showOtpPreview) {
       console.log(`[BODY LABS OTP] Phone ${cleanPhone} -> Verification Code: ${code}`);
     }
 
@@ -381,8 +381,7 @@ authRouter.post('/otp/request', requireAuth, otpRateLimiter, async (req, res, ne
       message: '6-digit verification code generated',
       phone: cleanPhone,
       expiresInSeconds: 300,
-      // In non-production or before live SMS gateway is wired, expose preview code for seamless owner verification
-      ...(isDevOrTest ? { devOtpCode: code } : {}),
+      ...(showOtpPreview ? { devOtpCode: code } : {}),
     });
   } catch (err) {
     next(err);

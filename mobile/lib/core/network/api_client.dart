@@ -29,8 +29,8 @@ class ApiClient {
     dio = Dio(
       BaseOptions(
         baseUrl: _baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 20),
+        connectTimeout: const Duration(seconds: 65),
+        receiveTimeout: const Duration(seconds: 65),
         headers: {'Accept': 'application/json'},
       ),
     );
@@ -116,8 +116,9 @@ class ApiClient {
         return data['error'] as String;
       }
       if (err.type == DioExceptionType.connectionTimeout ||
+          err.type == DioExceptionType.receiveTimeout ||
           err.type == DioExceptionType.connectionError) {
-        return 'Cannot reach Body Labs server. Check server status or API URL.';
+        return 'Cannot reach Body Labs server (if free demo server is waking up, tap retry in a few seconds).';
       }
       return err.message ?? 'Network request failed';
     }

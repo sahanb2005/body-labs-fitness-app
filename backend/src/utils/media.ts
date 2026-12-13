@@ -4,6 +4,7 @@ import path from 'path';
 import multer from 'multer';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
+import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 export type MediaCategory = 'faces' | 'coaches' | 'events';
@@ -165,6 +166,18 @@ export async function saveSecureImage(
     throw new AppError(400, 'Uploaded file is not a valid image');
   }
 
+  if (env.MEDIA_STORAGE_DRIVER === 'db') {
+    await prisma.mediaAsset.create({
+      data: {
+        key,
+        category,
+        contentType: 'image/webp',
+        data: new Uint8Array(webpBuffer),
+      },
+    });
+    return key;
+  }
+
   if (env.MEDIA_STORAGE_DRIVER === 'r2') {
     const res = await signedR2Request('PUT', `${category}/${key}`, webpBuffer, 'image/webp');
     if (!res.ok) {
@@ -201,6 +214,15 @@ export async function readSecureImageBuffer(
 ): Promise<Buffer | null> {
   if (!isValidKey(key)) return null;
 
+  if (env.MEDIA_STORAGE_DRIVER === 'db') {
+    const asset = await prisma.mediaAsset.findUnique({
+      where: { key },
+      select: { data: true, category: true },
+    });
+    if (!asset || asset.category !== category) return null;
+    return Buffer.from(asset.data);
+  }
+
   if (env.MEDIA_STORAGE_DRIVER === 'r2') {
     const res = await signedR2Request('GET', `${category}/${key}`);
     if (!res.ok) return null;
@@ -218,6 +240,11 @@ export async function deleteSecureImage(
   key?: string | null
 ): Promise<void> {
   if (!key || !isValidKey(key)) return;
+
+  if (env.MEDIA_STORAGE_DRIVER === 'db') {
+    await prisma.mediaAsset.deleteMany({ where: { key } }).catch(() => {});
+    return;
+  }
 
   if (env.MEDIA_STORAGE_DRIVER === 'r2') {
     try {

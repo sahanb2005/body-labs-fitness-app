@@ -10,6 +10,8 @@ import '../../shared/widgets/futuristic_background.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/neon_button.dart';
 
+const bool _kDemoMode = bool.fromEnvironment('DEMO_MODE', defaultValue: false);
+
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -118,11 +120,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   children: [
-                    if (kDebugMode)
+                    if (kDebugMode || _kDemoMode)
                       Align(
                         alignment: Alignment.centerRight,
                         child: IconButton(
-                          tooltip: 'API Server Settings (Debug Only)',
+                          tooltip: 'API Server Settings',
                           onPressed: _openServerConfigDialog,
                           icon: const Icon(Icons.settings_ethernet_rounded,
                               color: AppColors.silver),
@@ -262,16 +264,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                     ).animate().fadeIn(delay: 250.ms).slideY(begin: 0.08, end: 0),
-                    if (kDebugMode) ...[
+                    if (kDebugMode || _kDemoMode) ...[
                       const SizedBox(height: 18),
-                      // Quick Demo Credential Chips (Debug builds only — hidden in Play/App Store releases)
+                      // Quick Demo Credential Chips (Debug / Demo APK builds only — hidden in Play/App Store releases)
                       GlassCard(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'QUICK DEMO ACCESS (DEBUG ONLY)',
+                              'QUICK DEMO ACCESS (DEMO MODE)',
                               style: AppTheme.mono(size: 10, color: AppColors.silver),
                             ),
                             const SizedBox(height: 10),

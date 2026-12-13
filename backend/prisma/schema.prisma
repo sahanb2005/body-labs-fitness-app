@@ -274,3 +274,13 @@ model AuditLog {
   @@index([action])
   @@index([createdAt])
 }
+
+model MediaAsset {
+  key         String   @id
+  category    String   // "faces" | "coaches" | "events"
+  contentType String   @default("image/webp")
+  data        Bytes
+  createdAt   DateTime @default(now())
+
+  @@index([category])
+}

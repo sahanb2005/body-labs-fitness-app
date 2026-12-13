@@ -657,8 +657,8 @@ paymentsRouter.post(
   requireRole('CLIENT'),
   async (req, res, next) => {
     try {
-      if (env.NODE_ENV === 'production' || !env.PAYHERE_SANDBOX) {
-        throw new AppError(403, 'Sandbox confirmation is disabled in production');
+      if (!env.PAYHERE_SANDBOX) {
+        throw new AppError(403, 'Sandbox confirmation is disabled when PayHere Live mode is active');
       }
 
       const { orderId, outcome } = sandboxConfirmSchema.parse(req.body);
