@@ -31,7 +31,9 @@ const envSchema = z.object({
   PAYHERE_MERCHANT_ID: z.string().default('1211149'),
   PAYHERE_MERCHANT_SECRET: z.string().min(8),
   PAYHERE_CURRENCY: z.string().default('LKR'),
-  APP_PUBLIC_BASE_URL: z.string().default('http://localhost:4000'),
+  APP_PUBLIC_BASE_URL: z
+    .string()
+    .default(process.env.RENDER_EXTERNAL_URL || 'http://localhost:4000'),
 });
 
 const parsed = envSchema.safeParse(process.env);

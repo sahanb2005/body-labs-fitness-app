@@ -35,5 +35,3 @@ services:
         value: "sandbox_bodylabs_merchant_secret_replace_for_live"
       - key: PAYHERE_CURRENCY
         value: LKR
-      - key: APP_PUBLIC_BASE_URL
-        value: https://body-labs-api.onrender.com
